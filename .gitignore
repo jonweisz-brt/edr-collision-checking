@@ -4,4 +4,9 @@ bazel-x-edr-collision-checking
 bazel-out
 bazel-testlogs
 *~
+target/
+bootstrap-rust-translation.sh
+.cognition/rust-port/prompt.md
+.cognition/rust-port/repo_hierarchy.txt
+.cognition/rust-port/translation_context.md
 
