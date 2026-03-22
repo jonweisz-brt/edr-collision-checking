@@ -562,7 +562,7 @@ where
     let small_direction_component = scalar::<S>(1e-4);
     let mut rng = ChaCha8Rng::seed_from_u64(0x51a7_5eed_u64);
 
-    for iteration in 0..200 {
+    for iteration in 0..2000 {
         let segment_a = Segment {
             center: random_vector::<S>(&mut rng, -1.0, 1.0),
             direction: random_unit_vector::<S>(&mut rng),
@@ -752,7 +752,7 @@ where
     let mut edge_parallel_case_no = 0usize;
     let mut face_parallel_case_no = 0usize;
 
-    for iteration in 0..200 {
+    for iteration in 0..1000 {
         let mut segment = Segment {
             center: random_vector::<S>(&mut rng, -1.0, 1.0),
             direction: random_unit_vector::<S>(&mut rng),
@@ -856,7 +856,7 @@ where
     let point_tolerance = scalar_max(distance_tolerance, scalar(1e-9));
     let mut rng = ChaCha8Rng::seed_from_u64(0xb0b0_b0b0_u64);
 
-    for _ in 0..40 {
+    for _ in 0..68 {
         let box_a = Box {
             center: random_vector::<S>(&mut rng, -1.0, 1.0),
             box_rotation_world: random_rotation::<S>(&mut rng),

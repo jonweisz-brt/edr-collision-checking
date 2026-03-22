@@ -185,6 +185,7 @@ where
     }
 }
 
+#[inline]
 pub fn compute_poses_into_slices<Scalar>(
     assembly_kinematics: &AssemblyKinematics<Scalar>,
     coordinates: AssemblyCoordinateView<'_, Scalar>,
@@ -251,6 +252,7 @@ pub fn compute_poses_into_slices<Scalar>(
     }
 }
 
+#[inline]
 pub fn compute_poses<Scalar>(
     assembly_kinematics: &AssemblyKinematics<Scalar>,
     coordinates: AssemblyCoordinateView<'_, Scalar>,

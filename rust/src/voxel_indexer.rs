@@ -3,7 +3,7 @@ use num_traits::{Bounded, Float, NumCast, PrimInt};
 
 use crate::cc_check_gt;
 use crate::cc_check_le;
-use crate::eigenmath::Vector3x;
+use crate::eigenmath::{scalar_max, scalar_min, Vector3x};
 use crate::geometry::AlignedBox;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,20 +32,6 @@ where
     FloatType: RealField + Float,
 {
     <FloatType as Float>::floor(value)
-}
-
-fn scalar_max<FloatType>(lhs: FloatType, rhs: FloatType) -> FloatType
-where
-    FloatType: RealField + Float,
-{
-    <FloatType as Float>::max(lhs, rhs)
-}
-
-fn scalar_min<FloatType>(lhs: FloatType, rhs: FloatType) -> FloatType
-where
-    FloatType: RealField + Float,
-{
-    <FloatType as Float>::min(lhs, rhs)
 }
 
 impl<FloatType, IntType> VoxelIndexer<FloatType, IntType>

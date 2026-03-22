@@ -1,11 +1,155 @@
 use core::fmt;
 use core::iter::FromIterator;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
+use core::ops::{
+    Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not, Sub,
+    SubAssign,
+};
 
 use crate::status::{ErrorMessage, Status, StatusCode};
 use crate::typed_id_int::TypedIdInt;
 
-pub type ObjectId = TypedIdInt<u32>;
+/// An ID for collision objects.
+///
+/// Valid ObjectIds must be in the range [0, 63] to support efficient bitmask operations.
+/// IDs outside this range are considered invalid and will cause panics or errors when
+/// used with ObjectIdSet operations.
+///
+/// # Examples
+///
+/// ```
+/// use edr_collision_checking::ObjectId;
+///
+/// // Create a valid ObjectId
+/// let id = ObjectId::new(42);
+///
+/// // Use try_new for fallible construction
+/// let result = ObjectId::try_new(100);
+/// assert!(result.is_err());
+/// ```
+///
+/// # Panics
+///
+/// `ObjectId::new()` panics if the value is outside the valid range [0, 63].
+/// Use `try_new()` for fallible construction that returns a `Result`.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ObjectId(TypedIdInt<u32>);
+
+impl ObjectId {
+    /// The maximum valid ObjectId value (63).
+    pub const MAX_VALID: u32 = 63;
+
+    /// Creates a new ObjectId without validation.
+    ///
+    /// # Safety
+    ///
+    /// This function is const and does not validate the input.
+    /// Using this with values outside [0, 63] will cause panics when the
+    /// ObjectId is used with ObjectIdSet operations.
+    ///
+    /// This is primarily intended for const contexts. For runtime construction,
+    /// prefer `new()` or `try_new()`.
+    pub const fn new_unchecked(value: u32) -> Self {
+        Self(TypedIdInt::new(value))
+    }
+
+    /// Creates a new ObjectId with validation.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `value` is not in the range [0, 63].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use edr_collision_checking::ObjectId;
+    ///
+    /// let id = ObjectId::new(42); // OK
+    /// // let invalid = ObjectId::new(100); // Would panic
+    /// ```
+    #[track_caller]
+    pub fn new(value: u32) -> Self {
+        assert!(
+            value <= Self::MAX_VALID,
+            "ObjectId must be in range [0, {}], got {}",
+            Self::MAX_VALID,
+            value
+        );
+        Self(TypedIdInt::new(value))
+    }
+
+    /// Attempts to create a new ObjectId, returning an error if the value is invalid.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error with `StatusCode::InvalidArgument` if `value` is not in range [0, 63].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use edr_collision_checking::ObjectId;
+    ///
+    /// let id = ObjectId::try_new(42).unwrap(); // OK
+    /// assert!(ObjectId::try_new(100).is_err()); // Out of range
+    /// ```
+    pub fn try_new(value: u32) -> Result<Self, Status> {
+        if value > Self::MAX_VALID {
+            return Err(Status::new(
+                StatusCode::InvalidArgument,
+                ErrorMessage::InvalidObjectId,
+            ));
+        }
+        Ok(Self(TypedIdInt::new(value)))
+    }
+
+    /// Returns the underlying value of this ObjectId.
+    pub const fn value(self) -> u32 {
+        self.0.value()
+    }
+}
+
+// Implement fmt::Display for ObjectId
+impl fmt::Display for ObjectId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+// Allow comparing ObjectId with u32 directly
+impl PartialEq<u32> for ObjectId {
+    fn eq(&self, other: &u32) -> bool {
+        self.0 == *other
+    }
+}
+
+// Arithmetic operations for ObjectId
+impl Add for ObjectId {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        Self(self.0 + rhs.0)
+    }
+}
+
+impl AddAssign for ObjectId {
+    fn add_assign(&mut self, rhs: Self) {
+        self.0 += rhs.0;
+    }
+}
+
+impl Sub for ObjectId {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        Self(self.0 - rhs.0)
+    }
+}
+
+impl SubAssign for ObjectId {
+    fn sub_assign(&mut self, rhs: Self) {
+        self.0 -= rhs.0;
+    }
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct ObjectIdSet {
@@ -13,8 +157,8 @@ pub struct ObjectIdSet {
 }
 
 impl ObjectIdSet {
-    pub const INVALID_ID: ObjectId = ObjectId::new(64);
-    pub const MAX_VALID_ID: ObjectId = ObjectId::new(63);
+    pub const INVALID_ID: ObjectId = ObjectId::new_unchecked(64);
+    pub const MAX_VALID_ID: ObjectId = ObjectId::new_unchecked(63);
 
     pub const fn empty() -> Self {
         Self { set: 0 }
@@ -178,19 +322,19 @@ pub const K_INVALID_OBJECT_ID: ObjectId = ObjectIdSet::INVALID_ID;
 pub const K_MAX_VALID_OBJECT_ID: ObjectId = ObjectIdSet::MAX_VALID_ID;
 pub const K_VOXEL_MAP_ID_COUNT: usize = 8;
 pub const K_VOXEL_MAP_IDS: [ObjectId; K_VOXEL_MAP_ID_COUNT] = [
-    ObjectId::new(56),
-    ObjectId::new(57),
-    ObjectId::new(58),
-    ObjectId::new(59),
-    ObjectId::new(60),
-    ObjectId::new(61),
-    ObjectId::new(62),
-    ObjectId::new(63),
+    ObjectId::new_unchecked(56),
+    ObjectId::new_unchecked(57),
+    ObjectId::new_unchecked(58),
+    ObjectId::new_unchecked(59),
+    ObjectId::new_unchecked(60),
+    ObjectId::new_unchecked(61),
+    ObjectId::new_unchecked(62),
+    ObjectId::new_unchecked(63),
 ];
 pub const K_MIN_VOXEL_MAP_ID: ObjectId = K_VOXEL_MAP_IDS[0];
 pub const K_MAX_VOXEL_MAP_ID: ObjectId = K_VOXEL_MAP_IDS[K_VOXEL_MAP_ID_COUNT - 1];
 pub const K_DEFAULT_VOXEL_MAP_ID: ObjectId = K_MIN_VOXEL_MAP_ID;
-pub const K_MAX_VALID_OBJECT_ID_FOR_ASSIGNMENT: ObjectId = ObjectId::new(55);
+pub const K_MAX_VALID_OBJECT_ID_FOR_ASSIGNMENT: ObjectId = ObjectId::new_unchecked(55);
 pub const K_VOXEL_MAP_ID_SET: ObjectIdSet = ObjectIdSet::new(0xFF00_0000_0000_0000);
 pub const K_MAX_OBJECT_COUNT: usize = 56;
 

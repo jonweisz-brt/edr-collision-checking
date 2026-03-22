@@ -333,7 +333,7 @@ fn create_link(assembly: &mut Assembly, link_proto: &crate::proto::Link) -> Resu
         link_params.inertia = matrix_from_proto(inertial.inertia.as_ref());
     }
 
-    let link_index = assembly.create_link(link_proto.name.clone(), link_params);
+    let link_index = assembly.create_link(link_proto.name.clone(), link_params)?;
 
     for (geometry_index, visual_shape) in link_proto.visual_shapes.iter().enumerate() {
         let shape = primitive_shape_from_shape_info(visual_shape)?;
@@ -342,7 +342,7 @@ fn create_link(assembly: &mut Assembly, link_proto: &crate::proto::Link) -> Resu
             GeometryType::Visual,
             shape,
             link_index,
-        );
+        )?;
     }
 
     for (geometry_index, collision_shape) in link_proto.collision_shapes.iter().enumerate() {
@@ -352,7 +352,7 @@ fn create_link(assembly: &mut Assembly, link_proto: &crate::proto::Link) -> Resu
             GeometryType::Collision,
             shape,
             link_index,
-        );
+        )?;
     }
 
     Ok(())
@@ -420,7 +420,7 @@ fn create_joint(assembly: &mut Assembly, joint_proto: &crate::proto::Joint) -> R
         joint_params,
         &joint_proto.parent_link_name,
         &joint_proto.child_link_name,
-    );
+    )?;
     Ok(())
 }
 

@@ -16,6 +16,7 @@ where
     pub segment_parameter: Scalar,
 }
 
+#[inline]
 pub fn distance_squared<Scalar>(
     point: &Point<Scalar>,
     segment: &Segment<Scalar>,
@@ -26,6 +27,7 @@ where
     distance_squared_with_debug(point, segment, DebugOptions::NONE)
 }
 
+#[inline]
 pub fn distance_squared_with_debug<Scalar>(
     point: &Point<Scalar>,
     segment: &Segment<Scalar>,

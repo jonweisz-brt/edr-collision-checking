@@ -107,32 +107,44 @@ fn revolute_joint(axis: [f64; 3], parent_translation: [f64; 3]) -> JointParamete
 
 fn build_sphere_sphere_wrapper_fixture() -> Assembly {
     let mut assembly = Assembly::new("sphere_sphere");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    assembly.create_geometry(
-        "link_0_sphere",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.0, 0.0]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_1_sphere_far",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.0, 0.0]),
-        link_1,
-    );
-    assembly.create_geometry(
-        "link_1_sphere_close",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.85, 0.0]),
-        link_1,
-    );
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        "link_0",
-        "link_1",
-    );
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_sphere",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.0, 0.0]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_sphere_far",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.0, 0.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_sphere_close",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.85, 0.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }
@@ -352,4 +364,2035 @@ fn composite_and_compute_hot_paths_do_not_allocate() {
         )
     });
     assert_eq!(status.code(), StatusCode::InvalidArgument);
+}
+
+/// Case01: No Collisions - AABB padding with overlapping AABBs (C++ line ~196)
+#[test]
+fn case01_no_collision_aabb_padding_no_alloc() {
+    // Setup matching C++ test Case01 at line ~142-196
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    // Set AABB padding so AABBs overlap
+    update_aligned_boxes(scalar(10.0), &mut robot);
+
+    let query_options = QueryOptions::new();
+    let mut result = CollisionResult::new(robot.objects.size(), query_options);
+
+    // Default query options
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &query_options, &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case01: No Collisions - Min distance to environment (C++ line ~262)
+#[test]
+fn case01_no_collision_min_distance_no_alloc() {
+    // Setup matching C++ test Case01 at line ~262
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    // Mask object/object collision to compute distance to environment
+    let obj0_id_set = robot.objects[0].flags.id_set;
+    let obj1_id_set = robot.objects[1].flags.id_set;
+    robot.objects[0].flags.inclusion_set.remove_set(obj1_id_set);
+    robot.objects[1].flags.inclusion_set.remove_set(obj0_id_set);
+    update_aligned_boxes(scalar(10.0), &mut robot);
+
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+    // Should compute distance to environment
+    let min_dist_0 = result.get_minimum_distance_for(0);
+    assert!(min_dist_0 > 9.8 && min_dist_0 < 9.9); // Approximately 9.88
+}
+
+/// Case02: Self Collision - with exclusion mask (C++ line ~410)
+#[test]
+fn case02_self_collision_with_exclusion_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.2, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    // Mask object/object collision and check environment distance
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let obj0_id_set = robot.objects[0].flags.id_set;
+    let obj1_id_set = robot.objects[1].flags.id_set;
+    robot.objects[0].flags.inclusion_set.remove_set(obj1_id_set);
+    robot.objects[1].flags.inclusion_set.remove_set(obj0_id_set);
+
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case02: Self Collision - with contact points (C++ line ~431)
+#[test]
+fn case02_self_collision_contact_points_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.2, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let obj0_id_set = robot.objects[0].flags.id_set;
+    let obj1_id_set = robot.objects[1].flags.id_set;
+    robot.objects[0].flags.inclusion_set.remove_set(obj1_id_set);
+    robot.objects[1].flags.inclusion_set.remove_set(obj0_id_set);
+
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case03: Environment Distance - Distance to voxel map (C++ line ~516)
+#[test]
+fn case03_environment_distance_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.5),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    // No AABB padding
+    update_aligned_boxes(scalar(0.0), &mut robot);
+
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+    // With no AABB padding, distances should be infinity
+    assert_eq!(result.get_minimum_distance_for(0), f64::INFINITY);
+    assert_eq!(result.get_minimum_distance_for(1), f64::INFINITY);
+}
+
+/// Case04: Environment Collision - Environment collision detected (C++ line ~688)
+#[test]
+fn case04_environment_collision_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    // No AABB padding
+    update_aligned_boxes(scalar(0.0), &mut robot);
+
+    let query_options = QueryOptions::new();
+    let mut result = CollisionResult::new(robot.objects.size(), query_options);
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &query_options, &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case05: Both, Self Minimal - Self collision is minimal (C++ line ~875)
+#[test]
+fn case05_self_collision_minimal_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.1, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case06: Both, Environment Minimal - Environment collision is minimal (C++ line ~969)
+#[test]
+fn case06_environment_collision_minimal_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.29, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+//================================================================
+// Additional No-Alloc Tests for Complete Coverage
+//================================================================
+
+/// Argument Checking: Empty robot with result buffer size mismatch (C++ line ~53)
+#[test]
+fn argument_checking_buffer_mismatch_no_alloc() {
+    let environment = VoxelMapObject::<f64>::default();
+    let robot = CollisionObjects::<f64>::default();
+    let mut result = CollisionResult::new(0, QueryOptions::new());
+
+    result.allocate(10);
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert_eq!(status.code(), StatusCode::InvalidArgument);
+}
+
+/// Argument Checking: Empty robot with matching buffers (C++ line ~60)
+#[test]
+fn argument_checking_empty_robot_no_alloc() {
+    let environment = VoxelMapObject::<f64>::default();
+    let robot = CollisionObjects::<f64>::default();
+    let mut result = CollisionResult::new(0, QueryOptions::new());
+
+    result.allocate(0);
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert_eq!(status.code(), StatusCode::Ok);
+    assert!(!result.get_has_collisions());
+}
+
+/// Argument Checking: Result allocation doesn't match query type (C++ line ~72)
+#[test]
+fn argument_checking_wrong_query_type_no_alloc() {
+    let environment = VoxelMapObject::<f64>::default();
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[PrimitivesCount {
+        num_spheres: 1,
+        num_capsules: 2,
+        num_boxes: 3,
+    }]);
+    let mut result = CollisionResult::new(10, QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &contact_point_options(), &mut result)
+    });
+
+    assert_eq!(status.code(), StatusCode::InvalidArgument);
+}
+
+/// Case01: No AABB padding, default options (C++ line ~159)
+#[test]
+fn case01_no_aabb_padding_default_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(0.0), &mut robot);
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case01: No AABB padding, compute distances (C++ line ~176)
+#[test]
+fn case01_no_aabb_padding_distances_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(0.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case01: AABB padding, compute distances (C++ line ~216)
+#[test]
+fn case01_aabb_padding_distances_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+    assert!(result.get_minimum_distance_for(0) > 0.69 && result.get_minimum_distance_for(0) < 0.71);
+}
+
+/// Case01: AABB padding, contact points (C++ line ~236)
+#[test]
+fn case01_aabb_padding_contact_points_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case01: Min distance with contact points (C++ line ~281)
+#[test]
+fn case01_min_distance_contact_points_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    let obj0_id_set = robot.objects[0].flags.id_set;
+    let obj1_id_set = robot.objects[1].flags.id_set;
+    robot.objects[0].flags.inclusion_set.remove_set(obj1_id_set);
+    robot.objects[1].flags.inclusion_set.remove_set(obj0_id_set);
+    update_aligned_boxes(scalar(10.0), &mut robot);
+
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+//================================================================
+// Case02: Self Collision - Additional No-Alloc Tests
+//================================================================
+
+/// Case02: Self collision detected (C++ line ~343)
+#[test]
+fn case02_self_collision_default_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.2, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(0.0), &mut robot);
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case02: Self collision with distances (C++ line ~362)
+#[test]
+fn case02_self_collision_distances_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.2, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(0.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+    assert!(result.get_minimum_distance_for(0) < -0.09);
+}
+
+/// Case02: Self collision with contact points (C++ line ~382)
+#[test]
+fn case02_self_collision_contact_points_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.2, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(0.0), &mut robot);
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case02: Self collision with exclusion mask, distances (C++ line ~410)
+#[test]
+fn case02_self_collision_exclusion_distances_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.2, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 10.0),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let obj0_id_set = robot.objects[0].flags.id_set;
+    let obj1_id_set = robot.objects[1].flags.id_set;
+    robot.objects[0].flags.inclusion_set.remove_set(obj1_id_set);
+    robot.objects[1].flags.inclusion_set.remove_set(obj0_id_set);
+
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+//================================================================
+// Case03: Environment Distance - Additional No-Alloc Tests
+//================================================================
+
+/// Case03: No AABB padding, default options (C++ line ~497)
+#[test]
+fn case03_no_aabb_padding_default_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.5),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(0.0), &mut robot);
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case03: AABB padding, default options (C++ line ~535)
+#[test]
+fn case03_aabb_padding_default_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.5),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case03: AABB padding, compute distances (C++ line ~559)
+#[test]
+fn case03_aabb_padding_distances_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.5),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case03: AABB padding, contact points (C++ line ~583)
+#[test]
+fn case03_aabb_padding_contact_points_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.5),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case03: Mask obstacle collisions, distances (C++ line ~607)
+#[test]
+fn case03_mask_obstacle_distances_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.5),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    robot.objects[0]
+        .flags
+        .inclusion_set
+        .remove_set(collision_checking::K_VOXEL_MAP_ID_SET);
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case03: Mask obstacle collisions, contact points (C++ line ~626)
+#[test]
+fn case03_mask_obstacle_contact_points_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.5),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    robot.objects[0]
+        .flags
+        .inclusion_set
+        .remove_set(collision_checking::K_VOXEL_MAP_ID_SET);
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+//================================================================
+// Case04: Environment Collision - Additional No-Alloc Tests (continued)
+//================================================================
+
+/// Case04: Environment collision, default options (C++ line ~688)
+#[test]
+fn case04_environment_collision_default_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(0.0), &mut robot);
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case04: Environment collision with distances (C++ line ~708)
+#[test]
+fn case04_environment_collision_distances_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(0.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case04: AABB padding, default options (C++ line ~727)
+#[test]
+fn case04_aabb_padding_default_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case04: AABB padding, distances (C++ line ~747)
+#[test]
+fn case04_aabb_padding_distances_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case04: AABB padding, contact points (C++ line ~768)
+#[test]
+fn case04_aabb_padding_contact_points_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case04: Mask obstacle collisions, distances (C++ line ~793)
+#[test]
+fn case04_mask_obstacle_distances_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    robot.objects[0]
+        .flags
+        .inclusion_set
+        .remove_set(collision_checking::K_VOXEL_MAP_ID_SET);
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+/// Case04: Mask obstacle collisions, contact points (C++ line ~812)
+#[test]
+fn case04_mask_obstacle_contact_points_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(1.0, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    robot.objects[0]
+        .flags
+        .inclusion_set
+        .remove_set(collision_checking::K_VOXEL_MAP_ID_SET);
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(!result.get_has_collisions());
+}
+
+//================================================================
+// Case05: Both Collisions, Self Minimal - Additional No-Alloc Tests
+//================================================================
+
+/// Case05: Self collision minimal, default options (C++ line ~875)
+#[test]
+fn case05_self_minimal_default_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.1, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case05: Self collision minimal, distances (C++ line ~884)
+#[test]
+fn case05_self_minimal_distances_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.1, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Case05: Self collision minimal, contact points (C++ line ~906)
+#[test]
+fn case05_self_minimal_contact_points_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.1, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+//================================================================
+// Case06: Both Collisions, Environment Minimal - Additional No-Alloc Tests
+//================================================================
+
+/// Case06: Environment minimal, contact points (C++ line ~999)
+#[test]
+fn case06_environment_minimal_contact_points_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 0,
+            num_capsules: 1,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.1);
+    robot.objects[1].capsules[0].center = vec3(0.29, 0.0, 0.0);
+    robot.objects[1].capsules[0].direction = vec3(0.0, 1.0, 0.0);
+    robot.objects[1].capsules[0].radius = scalar(0.2);
+    robot.objects[1].capsules[0].half_length = scalar(0.1);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(0.0, 0.0, 0.1),
+            radius: scalar(0.02),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = contact_point_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+//================================================================
+// Extra Exclusion Bitmask - No-Alloc Tests
+//================================================================
+
+/// Extra exclusion bitmask: Default options (C++ line ~1057)
+#[test]
+fn extra_exclusion_default_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.09);
+    robot.objects[1].spheres[0].center = vec3(0.1, 0.0, 0.0);
+    robot.objects[1].spheres[0].radius = scalar(0.09);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(-0.1, 0.0, 0.1),
+            radius: scalar(0.09),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let mut result = CollisionResult::new(robot.objects.size(), QueryOptions::new());
+
+    let status = assert_no_allocations(|| {
+        compute_collisions(&environment, &robot, &QueryOptions::new(), &mut result)
+    });
+
+    assert!(status.ok());
+    assert!(result.get_has_collisions());
+}
+
+/// Extra exclusion bitmask: With distances (C++ line ~1067)
+#[test]
+fn extra_exclusion_distances_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.09);
+    robot.objects[1].spheres[0].center = vec3(0.1, 0.0, 0.0);
+    robot.objects[1].spheres[0].radius = scalar(0.09);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(-0.1, 0.0, 0.1),
+            radius: scalar(0.09),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let options = object_distance_options();
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+}
+
+/// Extra exclusion bitmask: Exclude environment (C++ line ~1081)
+#[test]
+fn extra_exclusion_exclude_environment_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.09);
+    robot.objects[1].spheres[0].center = vec3(0.1, 0.0, 0.0);
+    robot.objects[1].spheres[0].radius = scalar(0.09);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(-0.1, 0.0, 0.1),
+            radius: scalar(0.09),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let mut options = object_distance_options();
+    options.set_exclusion_set(collision_checking::K_VOXEL_MAP_ID_SET);
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
+}
+
+/// Extra exclusion bitmask: Exclude specific object (C++ line ~1094)
+#[test]
+fn extra_exclusion_exclude_object_explicit_no_alloc() {
+    let mut robot = CollisionObjects::<f64>::default();
+    robot.resize_buffers(&[
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+        PrimitivesCount {
+            num_spheres: 1,
+            num_capsules: 0,
+            num_boxes: 0,
+        },
+    ]);
+    robot.objects[0].flags.id_set = ObjectIdSet::new(0b01);
+    robot.objects[0].flags.inclusion_set = ObjectIdSet::all();
+    robot.objects[1].flags.id_set = ObjectIdSet::new(0b10);
+    robot.objects[1].flags.inclusion_set = ObjectIdSet::all();
+
+    robot.objects[0].spheres[0].center = vec3(0.0, 0.0, 0.0);
+    robot.objects[0].spheres[0].radius = scalar(0.09);
+    robot.objects[1].spheres[0].center = vec3(0.1, 0.0, 0.0);
+    robot.objects[1].spheres[0].radius = scalar(0.09);
+
+    let mut environment = VoxelMapObject::default();
+    environment.resize_buffers(1);
+    environment.add_sphere(
+        Sphere {
+            center: vec3(-0.1, 0.0, 0.1),
+            radius: scalar(0.09),
+        },
+        42,
+    );
+    environment.update_query_structures(VoxelMapOptions::default());
+
+    update_aligned_boxes(scalar(10.0), &mut robot);
+    let mut options = object_distance_options();
+    options.set_exclusion_set(ObjectIdSet::new(0b01));
+    let mut result = CollisionResult::new(robot.objects.size(), options);
+
+    let status =
+        assert_no_allocations(|| compute_collisions(&environment, &robot, &options, &mut result));
+
+    assert!(status.ok());
 }

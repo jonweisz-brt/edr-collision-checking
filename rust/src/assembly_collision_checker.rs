@@ -6,13 +6,13 @@ use num_traits::{Float, FromPrimitive, ToPrimitive};
 use crate::{
     add_geometry_shapes_to_composite_object, add_geometry_shapes_to_primitives_count,
     assembly_kinematics::compute_poses_into_slices, compute_collisions as compute_collisions_impl,
-    make_collision_state_proto, set_empty_size, update_aligned_box, update_aligned_boxes, Assembly,
-    AssemblyConnectivity, AssemblyCoordinateView, AssemblyGeometryShape, AssemblyId,
-    AssemblyIdAssigner, AssemblyKinematics, AssemblyPoses, AssemblyShape, CollisionMaskingPolicy,
-    CollisionObjects, CollisionResult, CollisionStateProto, CompositeObject, ErrorMessage,
-    ModelOptions, ObjectFlags, ObjectId, ObjectIdAssigner, ObjectIdSet, Pose3, PrimitivesCount,
-    QueryOptions, Status, StatusCode, Vector, Vector3x, VoxelMapObject, K_INVALID_OBJECT_ID,
-    K_MAX_VALID_OBJECT_ID, K_VOXEL_MAP_ID_SET,
+    make_collision_state_proto, ok_status, set_empty_size, update_aligned_box,
+    update_aligned_boxes, Assembly, AssemblyConnectivity, AssemblyCoordinateView,
+    AssemblyGeometryShape, AssemblyId, AssemblyIdAssigner, AssemblyKinematics, AssemblyPoses,
+    AssemblyShape, CollisionMaskingPolicy, CollisionObjects, CollisionResult, CollisionStateProto,
+    CompositeObject, ErrorMessage, ModelOptions, ObjectFlags, ObjectId, ObjectIdAssigner,
+    ObjectIdSet, Pose3, PrimitivesCount, QueryOptions, Status, StatusCode, Vector, Vector3x,
+    VoxelMapObject, K_INVALID_OBJECT_ID, K_MAX_VALID_OBJECT_ID, K_VOXEL_MAP_ID_SET,
 };
 
 pub const K_VOXEL_MAP_OBJECT_NAME: &str = "obstacles";
@@ -901,9 +901,9 @@ where
             return Status::new(StatusCode::InvalidArgument, ErrorMessage::UnknownObject);
         };
         if let Some(info) = self.object_info.get_mut(&object_id) {
-            info.object.flags = flags;
+            info.object.flags.inclusion_set = flags.inclusion_set;
         }
-        self.objects_zero.objects[object_index].flags = flags;
+        self.objects_zero.objects[object_index].flags.inclusion_set = flags.inclusion_set;
         Status::new(StatusCode::Ok, ErrorMessage::None)
     }
 
@@ -999,8 +999,14 @@ where
             return Status::new(StatusCode::InvalidArgument, ErrorMessage::ResultSizeWrong);
         }
 
-        self.compute_poses(coordinates, &mut scratch.poses);
-        self.transform_objects(scratch);
+        let status = self.compute_poses(coordinates, &mut scratch.poses);
+        if !status.is_ok() {
+            return status;
+        }
+        let status = self.transform_objects(scratch);
+        if !status.is_ok() {
+            return status;
+        }
         compute_collisions_impl(obstacles, &scratch.transformed_objects, options, result)
     }
 
@@ -1008,9 +1014,9 @@ where
         &self,
         coordinates: AssemblyCoordinateView<'_, Scalar>,
         poses: &mut AssemblyPoses<Scalar>,
-    ) {
+    ) -> Status {
         if poses.pose_count() != self.objects_zero.objects.size() {
-            return;
+            return Status::new(StatusCode::InvalidArgument, ErrorMessage::ScratchSizeWrong);
         }
         if self.assembly_info.assembly_link_count > 0 {
             let assembly_range = self.object_index_info.assembly_objects.pos
@@ -1042,13 +1048,17 @@ where
                     * relative_pose.reference_pose_object.rotation_matrix();
             }
         }
+        ok_status()
     }
 
-    pub fn transform_objects(&self, scratch: &mut AssemblyCollisionCheckerScratch<Scalar>) {
+    pub fn transform_objects(
+        &self,
+        scratch: &mut AssemblyCollisionCheckerScratch<Scalar>,
+    ) -> Status {
         if scratch.poses.pose_count() != self.objects_zero.objects.size()
             || scratch.transformed_objects.objects.size() != self.objects_zero.objects.size()
         {
-            return;
+            return Status::new(StatusCode::InvalidArgument, ErrorMessage::ScratchSizeWrong);
         }
         for object_index in 0..scratch.transformed_objects.objects.size() {
             let object_zero = &self.objects_zero.objects[object_index];
@@ -1065,6 +1075,7 @@ where
             set_empty_size(&mut object.aabb);
         }
         update_aligned_boxes(self.aabb_padding, &mut scratch.transformed_objects);
+        ok_status()
     }
 
     pub fn get_objects_at_zero_configuration(&self) -> &CollisionObjects<Scalar> {

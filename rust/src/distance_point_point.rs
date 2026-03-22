@@ -11,6 +11,7 @@ where
     pub distance_squared: Scalar,
 }
 
+#[inline]
 pub fn distance_squared<Scalar>(
     point_a: &Point<Scalar>,
     point_b: &Point<Scalar>,

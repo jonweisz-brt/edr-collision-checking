@@ -104,32 +104,44 @@ fn sphere_marker_proto(radius: f64, center: [f64; 3]) -> geometry_shapes::proto:
 
 fn build_collision_state_fixture() -> Assembly {
     let mut assembly = Assembly::new("fixture");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    assembly.create_geometry(
-        "link_0_sphere",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.0, 0.0]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_1_sphere_0",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.0, 0.0]),
-        link_1,
-    );
-    assembly.create_geometry(
-        "link_1_sphere_1",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.85, 0.0]),
-        link_1,
-    );
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        "link_0",
-        "link_1",
-    );
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_sphere",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.0, 0.0]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_sphere_0",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.0, 0.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_sphere_1",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.85, 0.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }

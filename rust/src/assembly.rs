@@ -375,8 +375,20 @@ impl Joint {
         &self.parameters
     }
 
-    pub fn parameters_mut(&mut self) -> &mut JointParameters {
-        &mut self.parameters
+    // Mutable access to individual mutable parameters only.
+    // Joint type, axis, and parent_pose_joint are immutable after construction
+    // to match the C++ API design.
+
+    pub fn limits_mut(&mut self) -> &mut JointLimits {
+        &mut self.parameters.limits
+    }
+
+    pub fn dynamics_mut(&mut self) -> &mut JointDynamics {
+        &mut self.parameters.dynamics
+    }
+
+    pub fn calibration_mut(&mut self) -> &mut JointCalibration {
+        &mut self.parameters.calibration
     }
 
     pub fn parent_link_storage_index(&self) -> usize {
@@ -428,7 +440,8 @@ impl Clone for Assembly {
         };
         for link_index in link_indices {
             let link = &self.links[link_index];
-            twin.create_link(link.name.clone(), link.parameters);
+            twin.create_link(link.name.clone(), link.parameters)
+                .expect("cloning link should never fail");
         }
 
         let joint_indices = if self.finalized {
@@ -445,7 +458,8 @@ impl Clone for Assembly {
                 joint.parameters,
                 &parent_name,
                 &child_name,
-            );
+            )
+            .expect("cloning joint should never fail");
         }
 
         for geometry in &self.geometries {
@@ -459,7 +473,8 @@ impl Clone for Assembly {
                 geometry.geometry_type,
                 geometry.shape.clone(),
                 twin_link_index,
-            );
+            )
+            .expect("cloning geometry should never fail");
         }
 
         if self.finalized {
@@ -491,14 +506,19 @@ impl Assembly {
         &self.name
     }
 
-    pub fn create_link(&mut self, name: impl Into<String>, params: LinkParameters) -> usize {
+    pub fn create_link(
+        &mut self,
+        name: impl Into<String>,
+        params: LinkParameters,
+    ) -> Result<usize, Status> {
         cc_check!(!self.finalized, "The assembly is already finalized.");
         let name = name.into();
-        cc_check!(
-            !self.link_map.contains_key(&name),
-            "Link name '{}' is not unique.",
-            name
-        );
+        if self.link_map.contains_key(&name) {
+            return Err(Status::new(
+                StatusCode::InvalidArgument,
+                crate::ErrorMessage::None,
+            ));
+        }
 
         let mut normalized_params = params;
         normalized_params.link_pose_inertial.normalize_quaternion();
@@ -516,7 +536,7 @@ impl Assembly {
             index: -1,
         });
         self.link_map.insert(name, index);
-        index
+        Ok(index)
     }
 
     pub fn find_link(&self, name: &str) -> Option<&Link> {
@@ -553,33 +573,24 @@ impl Assembly {
         params: JointParameters,
         parent_link_name: &str,
         child_link_name: &str,
-    ) -> usize {
+    ) -> Result<usize, Status> {
         cc_check!(!self.finalized, "The assembly is already finalized.");
         let name = name.into();
-        cc_check!(
-            !self.joint_map.contains_key(&name),
-            "Joint name '{}' is not unique.",
-            name
-        );
+        if self.joint_map.contains_key(&name) {
+            return Err(Status::new(
+                StatusCode::InvalidArgument,
+                crate::ErrorMessage::None,
+            ));
+        }
 
-        let parent_link = *self.link_map.get(parent_link_name).unwrap_or_else(|| {
-            panic!(
-                "PANIC at {}:{}: Parent link '{}' for joint '{}' does not exist.",
-                file!(),
-                line!(),
-                parent_link_name,
-                name
-            )
-        });
-        let child_link = *self.link_map.get(child_link_name).unwrap_or_else(|| {
-            panic!(
-                "PANIC at {}:{}: Child link '{}' for joint '{}' does not exist.",
-                file!(),
-                line!(),
-                child_link_name,
-                name
-            )
-        });
+        let parent_link = *self
+            .link_map
+            .get(parent_link_name)
+            .ok_or_else(|| Status::new(StatusCode::InvalidArgument, crate::ErrorMessage::None))?;
+        let child_link = *self
+            .link_map
+            .get(child_link_name)
+            .ok_or_else(|| Status::new(StatusCode::InvalidArgument, crate::ErrorMessage::None))?;
 
         cc_check!(
             self.links[child_link].parent_joint.is_none(),
@@ -611,7 +622,7 @@ impl Assembly {
         self.joint_map.insert(name, joint_index);
         self.links[parent_link].child_joints.push(joint_index);
         self.links[child_link].parent_joint = Some(joint_index);
-        joint_index
+        Ok(joint_index)
     }
 
     pub fn find_joint(&self, name: &str) -> Option<&Joint> {
@@ -638,8 +649,13 @@ impl Assembly {
         geometry_type: GeometryType,
         shape: impl Into<AssemblyGeometryShape>,
         link_index: usize,
-    ) -> usize {
-        cc_check!(link_index < self.links.len(), "link index out of range");
+    ) -> Result<usize, Status> {
+        if link_index >= self.links.len() {
+            return Err(Status::new(
+                StatusCode::InvalidArgument,
+                crate::ErrorMessage::None,
+            ));
+        }
         cc_check!(!self.finalized, "The assembly is already finalized.");
         let name = name.into();
         let geometry_index = self.geometries.len();
@@ -658,7 +674,7 @@ impl Assembly {
                 .visual_geometries
                 .push(geometry_index),
         }
-        geometry_index
+        Ok(geometry_index)
     }
 
     pub fn find_geometry(&self, name: &str) -> Option<&Geometry> {

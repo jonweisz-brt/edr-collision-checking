@@ -15,6 +15,7 @@ where
     pub point_on_box: Vector3x<Scalar>,
 }
 
+#[inline]
 pub fn point_box_distance_squared<Scalar>(
     point_box: &Vector3x<Scalar>,
     box_half_lengths: &Vector3x<Scalar>,
@@ -33,6 +34,7 @@ where
     }
 }
 
+#[inline]
 pub fn distance_squared<Scalar>(
     point: &Point<Scalar>,
     oriented_box: &Box<Scalar>,
@@ -43,6 +45,7 @@ where
     distance_squared_with_debug(point, oriented_box, DebugOptions::NONE)
 }
 
+#[inline]
 pub fn distance_squared_with_debug<Scalar>(
     point: &Point<Scalar>,
     oriented_box: &Box<Scalar>,

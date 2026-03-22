@@ -371,3 +371,77 @@ fn model_and_debug_options_defaults_work() {
     let debug_options = DebugOptions::NONE | DebugOptions::PERFORM_EXPENSIVE_INPUT_CHECKS;
     assert!(debug_options.contains(DebugOptions::PERFORM_EXPENSIVE_INPUT_CHECKS));
 }
+
+#[test]
+fn object_id_validation_accepts_valid_range() {
+    // Test all valid IDs [0, 63]
+    for value in 0..=63 {
+        let id = ObjectId::new(value);
+        assert_eq!(id.value(), value);
+
+        // try_new should also work
+        let id_try = ObjectId::try_new(value).unwrap();
+        assert_eq!(id_try.value(), value);
+    }
+}
+
+#[test]
+fn object_id_new_panics_on_invalid_values() {
+    // Test that values > 63 panic
+    let msg = panic_message(|| {
+        let _ = ObjectId::new(64);
+    });
+    assert!(msg.contains("ObjectId must be in range"));
+    assert!(msg.contains("64"));
+
+    let msg = panic_message(|| {
+        let _ = ObjectId::new(100);
+    });
+    assert!(msg.contains("ObjectId must be in range"));
+    assert!(msg.contains("100"));
+
+    let msg = panic_message(|| {
+        let _ = ObjectId::new(u32::MAX);
+    });
+    assert!(msg.contains("ObjectId must be in range"));
+}
+
+#[test]
+fn object_id_try_new_returns_error_on_invalid_values() {
+    // Test that values > 63 return errors
+    let result = ObjectId::try_new(64);
+    assert!(result.is_err());
+    let err = result.unwrap_err();
+    assert_eq!(err.code(), StatusCode::InvalidArgument);
+    assert_eq!(err.message_enum(), ErrorMessage::InvalidObjectId);
+    assert!(err.message_text().contains("must be in range 0-63"));
+
+    let result = ObjectId::try_new(100);
+    assert!(result.is_err());
+
+    let result = ObjectId::try_new(u32::MAX);
+    assert!(result.is_err());
+}
+
+#[test]
+fn object_id_set_operations_work_with_validated_ids() {
+    // Ensure ObjectIdSet operations work with validated IDs
+    let id1 = ObjectId::new(5);
+    let id2 = ObjectId::new(10);
+    let id3 = ObjectId::new(63);
+
+    let mut set = ObjectIdSet::empty();
+    assert!(!set.contains(id1));
+
+    set.insert_id(id1);
+    assert!(set.contains(id1));
+    assert!(!set.contains(id2));
+
+    set.insert_id(id2);
+    set.insert_id(id3);
+    assert_eq!(set.count(), 3);
+
+    set.remove_id(id1);
+    assert!(!set.contains(id1));
+    assert_eq!(set.count(), 2);
+}

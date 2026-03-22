@@ -6,7 +6,7 @@ use crate::cc_check_ge;
 use crate::cc_check_le;
 use crate::debug_options::DebugOptions;
 use crate::distance_point_box::point_box_distance_squared;
-use crate::eigenmath::{saturate, Matrix3x, Vector3x};
+use crate::eigenmath::{saturate, scalar_abs, Matrix3x, Vector3x};
 use crate::geometry::{Box, BoxFace, Segment};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,13 +17,6 @@ where
     pub distance_squared: Scalar,
     pub segment_parameter: Scalar,
     pub point_on_box: Vector3x<Scalar>,
-}
-
-fn scalar_abs<Scalar>(value: Scalar) -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::abs(value)
 }
 
 fn axis_parallel_line_box_distance_squared<Scalar>(
@@ -248,6 +241,7 @@ where
     line_face_distance_squared(face_index, direction, *segment_center, box_half_lengths)
 }
 
+#[inline]
 pub fn distance_squared<Scalar>(
     segment: &Segment<Scalar>,
     oriented_box: &Box<Scalar>,
@@ -258,6 +252,7 @@ where
     distance_squared_with_debug(segment, oriented_box, DebugOptions::NONE)
 }
 
+#[inline]
 pub fn distance_squared_with_debug<Scalar>(
     segment: &Segment<Scalar>,
     oriented_box: &Box<Scalar>,

@@ -4,7 +4,7 @@ use num_traits::Float;
 use crate::cc_check;
 use crate::debug_options::DebugOptions;
 use crate::distance_segment_box::distance_squared as distance_squared_segment_box;
-use crate::eigenmath::{Matrix3x, Vector3x};
+use crate::eigenmath::{dummy_precision, scalar_max_value, Matrix3x, Vector3x};
 use crate::geometry::{Box, BoxFace, Segment};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,29 +17,11 @@ where
     pub point_on_object_b: Vector3x<Scalar>,
 }
 
-fn scalar_max_value<Scalar>() -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::max_value()
-}
-
 fn scalar_copysign<Scalar>(magnitude: Scalar, sign: Scalar) -> Scalar
 where
     Scalar: RealField + Float,
 {
     <Scalar as Float>::copysign(magnitude, sign)
-}
-
-fn dummy_precision<Scalar>() -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    if Scalar::epsilon() > Scalar::from(1e-8).unwrap() {
-        Scalar::from(1e-5).unwrap()
-    } else {
-        Scalar::from(1e-12).unwrap()
-    }
 }
 
 fn local_to_world_point<Scalar>(
@@ -137,6 +119,7 @@ fn consider_segment_against_box<Scalar>(
     }
 }
 
+#[inline]
 pub fn distance_squared<Scalar>(
     box_a: &Box<Scalar>,
     box_b: &Box<Scalar>,
@@ -147,6 +130,7 @@ where
     distance_squared_with_debug(box_a, box_b, DebugOptions::NONE)
 }
 
+#[inline]
 pub fn distance_squared_with_debug<Scalar>(
     box_a: &Box<Scalar>,
     box_b: &Box<Scalar>,

@@ -20,6 +20,27 @@ approx = "0.5"
 proptest = "1.6"
 rand = { version = "0.8", features = ["std_rng"] }
 rand_chacha = "0.3"
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "distance_box_box"
+harness = false
+
+[[bench]]
+name = "distance_point_box"
+harness = false
+
+[[bench]]
+name = "distance_segment_box"
+harness = false
+
+[[bench]]
+name = "voxel_code"
+harness = false
+
+[[bench]]
+name = "voxel_map_object"
+harness = false
 
 [build-dependencies]
 prost-build = "0.13"

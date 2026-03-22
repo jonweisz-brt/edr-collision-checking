@@ -23,3 +23,4 @@
 ## Port tracking
 - Execution log: `.cognition/rust-port/execution_log.md`
 - Test tracker: `.cognition/rust-port/test_plan.md`
+- Review findings & action items: `.cognition/rust-port/review_findings.md`

@@ -3,8 +3,8 @@ use std::f64::consts::PI;
 use collision_checking::{
     geometry_shapes, Assembly, AssemblyBoxShape, AssemblyCapsuleShape, AssemblyCollisionChecker,
     AssemblyCoordinates, AssemblyShape, AssemblySphereShape, CollisionMaskingPolicy, GeometryType,
-    JointParameters, JointType, LinkParameters, ModelOptions, ObjectId, ObjectIdSet, Pose3,
-    Quaternionx, QueryOptions, QueryType, StatusCode, Vector3x, K_INVALID_OBJECT_ID,
+    JointParameters, JointType, LinkParameters, ModelOptions, ObjectFlags, ObjectId, ObjectIdSet,
+    Pose3, Quaternionx, QueryOptions, QueryType, StatusCode, Vector3x, K_INVALID_OBJECT_ID,
     K_VOXEL_MAP_ID_SET,
 };
 
@@ -115,112 +115,154 @@ fn fixed_joint(parent_translation: [f64; 3]) -> JointParameters {
 
 fn build_create_ok_assembly() -> Assembly {
     let mut assembly = Assembly::new("robot");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    assembly.create_link("empty_leaf", LinkParameters::default());
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_link("empty_leaf", LinkParameters::default())
+        .unwrap();
 
-    assembly.create_geometry(
-        "link_0_capsule",
-        GeometryType::Collision,
-        capsule_shape(0.2, 0.1, [0.1, 0.0, 0.0]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_0_sphere",
-        GeometryType::Collision,
-        sphere_shape(0.2, [0.15, 0.0, 0.0]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_1_capsule_0",
-        GeometryType::Collision,
-        capsule_shape(0.4, 0.01, [0.0, 0.1, 0.0]),
-        link_1,
-    );
-    assembly.create_geometry(
-        "link_1_capsule_1",
-        GeometryType::Collision,
-        capsule_shape(0.3, 0.01, [0.0, 0.1, 1.0]),
-        link_1,
-    );
-    assembly.create_geometry(
-        "link_1_sphere",
-        GeometryType::Collision,
-        sphere_shape(0.1, [-0.15, 0.0, 0.0]),
-        link_1,
-    );
+    assembly
+        .create_geometry(
+            "link_0_capsule",
+            GeometryType::Collision,
+            capsule_shape(0.2, 0.1, [0.1, 0.0, 0.0]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_sphere",
+            GeometryType::Collision,
+            sphere_shape(0.2, [0.15, 0.0, 0.0]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_capsule_0",
+            GeometryType::Collision,
+            capsule_shape(0.4, 0.01, [0.0, 0.1, 0.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_capsule_1",
+            GeometryType::Collision,
+            capsule_shape(0.3, 0.01, [0.0, 0.1, 1.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_sphere",
+            GeometryType::Collision,
+            sphere_shape(0.1, [-0.15, 0.0, 0.0]),
+            link_1,
+        )
+        .unwrap();
 
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
-        "link_0",
-        "link_1",
-    );
-    assembly.create_joint(
-        "fixed_joint",
-        fixed_joint([1.0, 0.0, 0.0]),
-        "link_1",
-        "empty_leaf",
-    );
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "fixed_joint",
+            fixed_joint([1.0, 0.0, 0.0]),
+            "link_1",
+            "empty_leaf",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }
 
 fn build_three_link_capsule_chain() -> Assembly {
     let mut assembly = Assembly::new("chain");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    let link_2 = assembly.create_link("link_2", LinkParameters::default());
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    let link_2 = assembly
+        .create_link("link_2", LinkParameters::default())
+        .unwrap();
     for (name, link_index) in [
         ("link_0_capsule", link_0),
         ("link_1_capsule", link_1),
         ("link_2_capsule", link_2),
     ] {
-        assembly.create_geometry(
-            name,
-            GeometryType::Collision,
-            capsule_shape(1.0, 0.1, [0.0, 0.0, 0.5]),
-            link_index,
-        );
+        assembly
+            .create_geometry(
+                name,
+                GeometryType::Collision,
+                capsule_shape(1.0, 0.1, [0.0, 0.0, 0.5]),
+                link_index,
+            )
+            .unwrap();
     }
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        "link_0",
-        "link_1",
-    );
-    assembly.create_joint(
-        "joint_1",
-        revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        "link_1",
-        "link_2",
-    );
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "joint_1",
+            revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            "link_1",
+            "link_2",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }
 
 fn build_box_capsule_fixture() -> Assembly {
     let mut assembly = Assembly::new("fixture");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    assembly.create_geometry(
-        "link_0_box",
-        GeometryType::Collision,
-        box_shape([0.5, 0.5, 0.2], [0.0, 0.0, 0.1]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_1_capsule",
-        GeometryType::Collision,
-        capsule_shape(0.4, 0.01, [0.0, 0.0, 0.2]),
-        link_1,
-    );
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 0.3]),
-        "link_0",
-        "link_1",
-    );
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_box",
+            GeometryType::Collision,
+            box_shape([0.5, 0.5, 0.2], [0.0, 0.0, 0.1]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_capsule",
+            GeometryType::Collision,
+            capsule_shape(0.4, 0.01, [0.0, 0.0, 0.2]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 0.3]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }
@@ -298,18 +340,22 @@ fn options_defaults_and_setters_match_source_behavior() {
 #[test]
 fn composite_runtime_geometry_flattens_into_multiple_collision_markers() {
     let mut assembly = Assembly::new("composite_runtime");
-    let link = assembly.create_link("link_0", LinkParameters::default());
+    let link = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
     let mut composite_shape = geometry_shapes::CompositeShape::new(vec![
         runtime_sphere(0.2, [0.1, 0.0, 0.0]),
         runtime_sphere(0.3, [-0.2, 0.0, 0.0]),
     ]);
     composite_shape.set_local_transform(pose([1.0, 2.0, 3.0], [1.0, 0.0, 0.0, 0.0]));
-    assembly.create_geometry(
-        "link_0_composite",
-        GeometryType::Collision,
-        composite_shape,
-        link,
-    );
+    assembly
+        .create_geometry(
+            "link_0_composite",
+            GeometryType::Collision,
+            composite_shape,
+            link,
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
 
     let mut checker = AssemblyCollisionChecker::<f64>::new();
@@ -391,17 +437,23 @@ fn add_assembly_checks_errors_match_source_behavior() {
     );
 
     let mut large_assembly = Assembly::new("large");
-    large_assembly.create_link("link_0", LinkParameters::default());
+    large_assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
     let mut joint_names = Vec::new();
     for index in 1..=57 {
-        large_assembly.create_link(format!("link_{index}"), LinkParameters::default());
+        large_assembly
+            .create_link(format!("link_{index}"), LinkParameters::default())
+            .unwrap();
         let joint_name = format!("joint_{index}");
-        large_assembly.create_joint(
-            &joint_name,
-            JointParameters::default(),
-            &format!("link_{}", index - 1),
-            &format!("link_{index}"),
-        );
+        large_assembly
+            .create_joint(
+                &joint_name,
+                JointParameters::default(),
+                &format!("link_{}", index - 1),
+                &format!("link_{index}"),
+            )
+            .unwrap();
         joint_names.push(joint_name);
     }
     assert!(large_assembly.finalize().ok());
@@ -729,7 +781,7 @@ fn attachments_require_resize_and_restore_original_geometry_when_removed() {
         checker
             .add_relative_object(
                 "object_name",
-                ObjectId::new(0xdead_beaf),
+                ObjectId::new_unchecked(0xdead_beaf),
                 Pose3::identity(),
                 &attachment_shapes,
                 0.0,
@@ -1227,58 +1279,80 @@ fn run_distance_query(
 
 fn build_sphere_sphere_wrapper_fixture() -> Assembly {
     let mut assembly = Assembly::new("sphere_sphere");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    assembly.create_geometry(
-        "link_0_sphere",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.0, 0.0]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_1_sphere_far",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.0, 0.0]),
-        link_1,
-    );
-    assembly.create_geometry(
-        "link_1_sphere_close",
-        GeometryType::Collision,
-        sphere_shape(0.1, [0.0, 0.85, 0.0]),
-        link_1,
-    );
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        "link_0",
-        "link_1",
-    );
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_sphere",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.0, 0.0]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_sphere_far",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.0, 0.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_sphere_close",
+            GeometryType::Collision,
+            sphere_shape(0.1, [0.0, 0.85, 0.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }
 
 fn build_capsule_sphere_wrapper_fixture(sphere_translation: [f64; 3]) -> Assembly {
     let mut assembly = Assembly::new("capsule_sphere");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    assembly.create_geometry(
-        "link_0_capsule",
-        GeometryType::Collision,
-        capsule_shape_with_pose(1.0, 0.1, [0.0, 0.0, 0.0], quat_x_90_xyzw()),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_1_sphere",
-        GeometryType::Collision,
-        sphere_shape(0.1, sphere_translation),
-        link_1,
-    );
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        "link_0",
-        "link_1",
-    );
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_capsule",
+            GeometryType::Collision,
+            capsule_shape_with_pose(1.0, 0.1, [0.0, 0.0, 0.0], quat_x_90_xyzw()),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_sphere",
+            GeometryType::Collision,
+            sphere_shape(0.1, sphere_translation),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }
@@ -1289,69 +1363,93 @@ fn build_capsule_capsule_wrapper_fixture(
     link_1_quaternion_xyzw: [f64; 4],
 ) -> Assembly {
     let mut assembly = Assembly::new("capsule_capsule");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    assembly.create_geometry(
-        "link_0_capsule",
-        GeometryType::Collision,
-        capsule_shape_with_pose(1.0, 0.1, [0.0, 0.0, 0.0], quat_x_90_xyzw()),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_1_capsule",
-        GeometryType::Collision,
-        capsule_shape_with_pose(
-            link_1_length,
-            0.1,
-            link_1_translation,
-            link_1_quaternion_xyzw,
-        ),
-        link_1,
-    );
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        "link_0",
-        "link_1",
-    );
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_capsule",
+            GeometryType::Collision,
+            capsule_shape_with_pose(1.0, 0.1, [0.0, 0.0, 0.0], quat_x_90_xyzw()),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_capsule",
+            GeometryType::Collision,
+            capsule_shape_with_pose(
+                link_1_length,
+                0.1,
+                link_1_translation,
+                link_1_quaternion_xyzw,
+            ),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }
 
 fn build_box_wrapper_fixture() -> Assembly {
     let mut assembly = Assembly::new("box_wrapper");
-    let link_0 = assembly.create_link("link_0", LinkParameters::default());
-    let link_1 = assembly.create_link("link_1", LinkParameters::default());
-    assembly.create_geometry(
-        "link_0_capsule",
-        GeometryType::Collision,
-        capsule_shape(1.0, 0.1, [0.0, 0.0, 0.0]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_0_sphere",
-        GeometryType::Collision,
-        sphere_shape(0.2, [0.0, 0.0, 0.0]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_0_box",
-        GeometryType::Collision,
-        box_shape([0.2, 0.2, 0.2], [0.0, 0.0, -1.0]),
-        link_0,
-    );
-    assembly.create_geometry(
-        "link_1_box",
-        GeometryType::Collision,
-        box_shape([0.2, 0.2, 0.2], [1.0, 0.0, 0.0]),
-        link_1,
-    );
-    assembly.create_joint(
-        "joint_0",
-        revolute_joint([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
-        "link_0",
-        "link_1",
-    );
+    let link_0 = assembly
+        .create_link("link_0", LinkParameters::default())
+        .unwrap();
+    let link_1 = assembly
+        .create_link("link_1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_capsule",
+            GeometryType::Collision,
+            capsule_shape(1.0, 0.1, [0.0, 0.0, 0.0]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_sphere",
+            GeometryType::Collision,
+            sphere_shape(0.2, [0.0, 0.0, 0.0]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_0_box",
+            GeometryType::Collision,
+            box_shape([0.2, 0.2, 0.2], [0.0, 0.0, -1.0]),
+            link_0,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link_1_box",
+            GeometryType::Collision,
+            box_shape([0.2, 0.2, 0.2], [1.0, 0.0, 0.0]),
+            link_1,
+        )
+        .unwrap();
+    assembly
+        .create_joint(
+            "joint_0",
+            revolute_joint([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+            "link_0",
+            "link_1",
+        )
+        .unwrap();
     assert!(assembly.finalize().ok());
     assembly
 }
@@ -1720,5 +1818,66 @@ fn compute_collisions_box_wrapper_matches_source_behavior() {
         result.get_minimum_distance(),
         expected_distance_box_box,
         1e-12,
+    );
+}
+
+#[test]
+fn set_object_flags_preserves_id_set_on_objects_zero() {
+    // Build a three-link chain assembly.
+    let assembly = build_three_link_capsule_chain();
+    let mut checker = AssemblyCollisionChecker::<f64>::new();
+    checker
+        .add_assembly(&assembly, &["joint_0", "joint_1"], &ModelOptions::default())
+        .expect("assembly should load");
+
+    // Grab the original flags for link_1.
+    let object_id = checker.get_object_id("link_1");
+    assert_ne!(object_id, K_INVALID_OBJECT_ID);
+
+    let original_flags = checker
+        .get_object_flags(object_id)
+        .expect("should get flags");
+    let original_id_set = original_flags.id_set;
+    assert_ne!(original_id_set, ObjectIdSet::empty());
+
+    // Build new flags with the same id_set (required for lookup) but a
+    // DIFFERENT inclusion_set.  The old buggy code overwrote the entire
+    // ObjectFlags struct, which is observably wrong when the inclusion_set
+    // differs: after the call the stored inclusion_set must reflect the
+    // new value while id_set stays at the original.
+    let new_inclusion = ObjectIdSet::from(0xDEAD_u64);
+    assert_ne!(new_inclusion, original_flags.inclusion_set);
+    let new_flags = ObjectFlags {
+        id_set: original_id_set,
+        inclusion_set: new_inclusion,
+    };
+
+    let status = checker.set_object_flags(new_flags);
+    assert!(status.ok());
+
+    // Verify objects_zero preserves the original id_set while updating
+    // only inclusion_set.
+    let robot = checker.get_objects_at_zero_configuration();
+    let link_1_idx = checker.get_object_index_for_name("link_1") as usize;
+    assert_eq!(
+        robot.objects[link_1_idx].flags.id_set, original_id_set,
+        "objects_zero id_set must not be overwritten by set_object_flags"
+    );
+    assert_eq!(
+        robot.objects[link_1_idx].flags.inclusion_set, new_inclusion,
+        "objects_zero inclusion_set must be updated by set_object_flags"
+    );
+
+    // Also verify the object_info copy behaves the same way.
+    let updated_flags = checker
+        .get_object_flags(object_id)
+        .expect("should get flags");
+    assert_eq!(
+        updated_flags.id_set, original_id_set,
+        "object_info id_set must not be overwritten by set_object_flags"
+    );
+    assert_eq!(
+        updated_flags.inclusion_set, new_inclusion,
+        "object_info inclusion_set must be updated by set_object_flags"
     );
 }

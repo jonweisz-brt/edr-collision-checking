@@ -34,9 +34,11 @@ pub enum ErrorMessage {
     UnknownObject,
     InvalidObjectIdSet,
     InvalidObjectName,
+    InvalidObjectId,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[must_use = "status should be checked"]
 pub struct Status {
     code: StatusCode,
     message_enum: ErrorMessage,
@@ -76,6 +78,7 @@ impl Status {
             ErrorMessage::UnknownObject => "Unknown ObjectId.",
             ErrorMessage::InvalidObjectIdSet => "Invalid ObjectIdSet.",
             ErrorMessage::InvalidObjectName => "Invalid object name.",
+            ErrorMessage::InvalidObjectId => "Invalid ObjectId (must be in range 0-63).",
         }
     }
 }
@@ -85,6 +88,8 @@ impl fmt::Display for Status {
         f.write_str(self.message_text())
     }
 }
+
+impl std::error::Error for Status {}
 
 pub const fn ok_status() -> Status {
     Status::new(StatusCode::Ok, ErrorMessage::None)

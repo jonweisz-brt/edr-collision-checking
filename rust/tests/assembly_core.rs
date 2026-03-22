@@ -46,69 +46,97 @@ fn assert_unordered_eq<T>(
 
 fn build_branching_assembly() -> Assembly {
     let mut assembly = Assembly::new("kinematics");
-    let root_link = assembly.create_link("root_link", LinkParameters::default());
-    assembly.create_geometry(
-        "box",
-        GeometryType::Visual,
-        box_shape([1.0, 1.0, 1.0]),
-        root_link,
-    );
+    let root_link = assembly
+        .create_link("root_link", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "box",
+            GeometryType::Visual,
+            box_shape([1.0, 1.0, 1.0]),
+            root_link,
+        )
+        .unwrap();
 
-    let link1 = assembly.create_link("link1", LinkParameters::default());
-    assembly.create_geometry(
-        "box",
-        GeometryType::Visual,
-        box_shape([1.0, 1.0, 1.0]),
-        link1,
-    );
+    let link1 = assembly
+        .create_link("link1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "box",
+            GeometryType::Visual,
+            box_shape([1.0, 1.0, 1.0]),
+            link1,
+        )
+        .unwrap();
 
-    let link2 = assembly.create_link("link2", LinkParameters::default());
-    assembly.create_geometry(
-        "box",
-        GeometryType::Visual,
-        box_shape([1.0, 1.0, 1.0]),
-        link2,
-    );
+    let link2 = assembly
+        .create_link("link2", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "box",
+            GeometryType::Visual,
+            box_shape([1.0, 1.0, 1.0]),
+            link2,
+        )
+        .unwrap();
 
-    let link3 = assembly.create_link("link3", LinkParameters::default());
-    assembly.create_geometry(
-        "box",
-        GeometryType::Visual,
-        box_shape([1.0, 1.0, 1.0]),
-        link3,
-    );
+    let link3 = assembly
+        .create_link("link3", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "box",
+            GeometryType::Visual,
+            box_shape([1.0, 1.0, 1.0]),
+            link3,
+        )
+        .unwrap();
 
-    let link4 = assembly.create_link("link4", LinkParameters::default());
-    assembly.create_geometry(
-        "box",
-        GeometryType::Visual,
-        box_shape([1.0, 1.0, 1.0]),
-        link4,
-    );
+    let link4 = assembly
+        .create_link("link4", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "box",
+            GeometryType::Visual,
+            box_shape([1.0, 1.0, 1.0]),
+            link4,
+        )
+        .unwrap();
 
     let joint1 = JointParameters {
         parent_pose_joint: pose([0.0, 0.5, 0.0], [1.0, 0.0, 0.0, 0.0]),
         ..JointParameters::default()
     };
-    assembly.create_joint("joint1", joint1, "root_link", "link1");
+    assembly
+        .create_joint("joint1", joint1, "root_link", "link1")
+        .unwrap();
 
     let joint2 = JointParameters {
         parent_pose_joint: pose([0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 0.0]),
         ..JointParameters::default()
     };
-    assembly.create_joint("joint2", joint2, "link1", "link2");
+    assembly
+        .create_joint("joint2", joint2, "link1", "link2")
+        .unwrap();
 
     let joint3 = JointParameters {
         parent_pose_joint: pose([0.0, -0.5, 0.0], [1.0, 0.0, 0.0, 0.0]),
         ..JointParameters::default()
     };
-    assembly.create_joint("joint3", joint3, "root_link", "link3");
+    assembly
+        .create_joint("joint3", joint3, "root_link", "link3")
+        .unwrap();
 
     let joint4 = JointParameters {
         parent_pose_joint: pose([0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 0.0]),
         ..JointParameters::default()
     };
-    assembly.create_joint("joint4", joint4, "link3", "link4");
+    assembly
+        .create_joint("joint4", joint4, "link3", "link4")
+        .unwrap();
 
     assert!(assembly.finalize().ok());
     assembly
@@ -117,46 +145,66 @@ fn build_branching_assembly() -> Assembly {
 fn build_clone_fixture() -> Assembly {
     let mut assembly = Assembly::new("TwoLegs");
 
-    let root_link = assembly.create_link("root_link", LinkParameters::default());
-    assembly.create_geometry(
-        "root_box",
-        GeometryType::Visual,
-        box_shape([1.0, 1.0, 1.0]),
-        root_link,
-    );
+    let root_link = assembly
+        .create_link("root_link", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "root_box",
+            GeometryType::Visual,
+            box_shape([1.0, 1.0, 1.0]),
+            root_link,
+        )
+        .unwrap();
 
-    let link1 = assembly.create_link(
-        "link1",
-        LinkParameters {
-            link_pose_inertial: pose([0.25, 0.2, 0.1], [1.0, 0.0, 0.0, 0.0]),
-            mass: 5.0,
-            inertia: Matrix3x::new(1.0, 0.2, 0.0, 0.2, 0.8, 0.0, 0.0, 0.0, 0.3),
-        },
-    );
-    assembly.create_geometry(
-        "link1_box",
-        GeometryType::Visual,
-        box_shape([1.0, 1.0, 1.0]),
-        link1,
-    );
+    let link1 = assembly
+        .create_link(
+            "link1",
+            LinkParameters {
+                link_pose_inertial: pose([0.25, 0.2, 0.1], [1.0, 0.0, 0.0, 0.0]),
+                mass: 5.0,
+                inertia: Matrix3x::new(1.0, 0.2, 0.0, 0.2, 0.8, 0.0, 0.0, 0.0, 0.3),
+            },
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link1_box",
+            GeometryType::Visual,
+            box_shape([1.0, 1.0, 1.0]),
+            link1,
+        )
+        .unwrap();
 
-    let link2 = assembly.create_link("link2", LinkParameters::default());
-    assembly.create_geometry(
-        "link2_capsule",
-        GeometryType::Visual,
-        capsule_shape(2.0, 0.3),
-        link2,
-    );
+    let link2 = assembly
+        .create_link("link2", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "link2_capsule",
+            GeometryType::Visual,
+            capsule_shape(2.0, 0.3),
+            link2,
+        )
+        .unwrap();
 
-    let _link3 = assembly.create_link("link3", LinkParameters::default());
-    let _link4 = assembly.create_link("link4", LinkParameters::default());
-    let end_effector = assembly.create_link("end_effector_link", LinkParameters::default());
-    assembly.create_geometry(
-        "ee_box",
-        GeometryType::Visual,
-        box_shape([1.0, 1.0, 1.0]),
-        end_effector,
-    );
+    let _link3 = assembly
+        .create_link("link3", LinkParameters::default())
+        .unwrap();
+    let _link4 = assembly
+        .create_link("link4", LinkParameters::default())
+        .unwrap();
+    let end_effector = assembly
+        .create_link("end_effector_link", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_geometry(
+            "ee_box",
+            GeometryType::Visual,
+            box_shape([1.0, 1.0, 1.0]),
+            end_effector,
+        )
+        .unwrap();
 
     let joint1 = JointParameters {
         axis: Vector3x::new(0.0, 1.0, 0.0),
@@ -167,7 +215,9 @@ fn build_clone_fixture() -> Assembly {
         },
         ..JointParameters::default()
     };
-    assembly.create_joint("joint1", joint1, "root_link", "link1");
+    assembly
+        .create_joint("joint1", joint1, "root_link", "link1")
+        .unwrap();
 
     let joint2 = JointParameters {
         axis: Vector3x::new(1.0, 0.0, 0.0),
@@ -188,21 +238,27 @@ fn build_clone_fixture() -> Assembly {
         },
         ..JointParameters::default()
     };
-    assembly.create_joint("joint2", joint2, "link1", "link2");
+    assembly
+        .create_joint("joint2", joint2, "link1", "link2")
+        .unwrap();
 
     let joint3 = JointParameters {
         axis: Vector3x::new(1.0, 0.0, 0.0),
         parent_pose_joint: pose([0.0, -0.5, 0.0], [1.0, 0.0, 0.0, 0.0]),
         ..JointParameters::default()
     };
-    assembly.create_joint("joint3", joint3, "root_link", "link3");
+    assembly
+        .create_joint("joint3", joint3, "root_link", "link3")
+        .unwrap();
 
     let joint4 = JointParameters {
         axis: Vector3x::new(1.0, 0.0, 0.0),
         parent_pose_joint: pose([0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 0.0]),
         ..JointParameters::default()
     };
-    assembly.create_joint("joint4", joint4, "link3", "link4");
+    assembly
+        .create_joint("joint4", joint4, "link3", "link4")
+        .unwrap();
 
     let fixed_joint = JointParameters {
         joint_type: JointType::Fixed,
@@ -210,12 +266,14 @@ fn build_clone_fixture() -> Assembly {
         parent_pose_joint: pose([1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]),
         ..JointParameters::default()
     };
-    assembly.create_joint(
-        "attachEndEffector",
-        fixed_joint,
-        "link4",
-        "end_effector_link",
-    );
+    assembly
+        .create_joint(
+            "attachEndEffector",
+            fixed_joint,
+            "link4",
+            "end_effector_link",
+        )
+        .unwrap();
 
     *assembly
         .find_link_mut("link1")
@@ -238,7 +296,7 @@ fn add_revolute_joint(assembly: &mut Assembly, name: &str, parent: &str, child: 
         axis: Vector3x::new(1.0, 0.0, 0.0),
         ..JointParameters::default()
     };
-    assembly.create_joint(name, params, parent, child);
+    assembly.create_joint(name, params, parent, child).unwrap();
 }
 
 fn add_fixed_joint(assembly: &mut Assembly, name: &str, parent: &str, child: &str) {
@@ -246,13 +304,15 @@ fn add_fixed_joint(assembly: &mut Assembly, name: &str, parent: &str, child: &st
         joint_type: JointType::Fixed,
         ..JointParameters::default()
     };
-    assembly.create_joint(name, params, parent, child);
+    assembly.create_joint(name, params, parent, child).unwrap();
 }
 
 fn build_connectivity_fixture() -> Assembly {
     let mut assembly = Assembly::new("test");
     for name in ["root", "A", "B", "C", "D", "E", "F", "G", "H"] {
-        assembly.create_link(name, LinkParameters::default());
+        assembly
+            .create_link(name, LinkParameters::default())
+            .unwrap();
     }
 
     add_fixed_joint(&mut assembly, "root_A", "root", "A");
@@ -381,22 +441,32 @@ fn clone_matches_source_behavior_and_does_not_copy_contact() {
 #[test]
 fn joint_axes_are_normalized_and_zero_axis_panics_for_non_fixed() {
     let mut assembly = Assembly::new("assembly");
-    assembly.create_link("root_link", LinkParameters::default());
-    assembly.create_link("child_link", LinkParameters::default());
-    assembly.create_link("grandchild_link", LinkParameters::default());
+    assembly
+        .create_link("root_link", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_link("child_link", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_link("grandchild_link", LinkParameters::default())
+        .unwrap();
 
     let revolute = JointParameters {
         axis: Vector3x::new(-0.1, 0.0, 0.0),
         ..JointParameters::default()
     };
-    assembly.create_joint("joint1", revolute, "root_link", "child_link");
+    assembly
+        .create_joint("joint1", revolute, "root_link", "child_link")
+        .unwrap();
 
     let fixed = JointParameters {
         joint_type: JointType::Fixed,
         axis: Vector3x::zeros(),
         ..JointParameters::default()
     };
-    assembly.create_joint("joint2", fixed, "child_link", "grandchild_link");
+    assembly
+        .create_joint("joint2", fixed, "child_link", "grandchild_link")
+        .unwrap();
 
     assert_eq!(
         assembly.find_joint("joint1").unwrap().parameters().axis,
@@ -409,13 +479,19 @@ fn joint_axes_are_normalized_and_zero_axis_panics_for_non_fixed() {
 
     let panic_message = std::panic::catch_unwind(|| {
         let mut bad_assembly = Assembly::new("assembly");
-        bad_assembly.create_link("root_link", LinkParameters::default());
-        bad_assembly.create_link("child_link", LinkParameters::default());
+        bad_assembly
+            .create_link("root_link", LinkParameters::default())
+            .unwrap();
+        bad_assembly
+            .create_link("child_link", LinkParameters::default())
+            .unwrap();
         let bad_joint = JointParameters {
             axis: Vector3x::zeros(),
             ..JointParameters::default()
         };
-        bad_assembly.create_joint("joint", bad_joint, "root_link", "child_link");
+        bad_assembly
+            .create_joint("joint", bad_joint, "root_link", "child_link")
+            .unwrap();
     })
     .expect_err("zero-axis revolute joint should panic");
     let panic_text = if let Some(message) = panic_message.downcast_ref::<String>() {
@@ -507,4 +583,57 @@ fn string_connectivity_matches_source_behavior() {
             .map(String::as_str),
         ["G", "F"],
     );
+}
+
+#[test]
+fn joint_mutable_parameters_only_allow_safe_mutations() {
+    // This test verifies that the Joint API enforces immutability of
+    // joint type and axis (matching the C++ API design), while allowing
+    // mutation of limits, dynamics, and calibration.
+
+    let mut assembly = Assembly::new("test");
+    assembly
+        .create_link("link1", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_link("link2", LinkParameters::default())
+        .unwrap();
+
+    let joint_params = JointParameters {
+        joint_type: JointType::Revolute,
+        axis: Vector3x::new(0.0, 1.0, 0.0),
+        ..Default::default()
+    };
+
+    assembly
+        .create_joint("joint1", joint_params, "link1", "link2")
+        .unwrap();
+
+    // Read-only access to all parameters (including immutable ones)
+    let joint = assembly.find_joint("joint1").unwrap();
+    assert_eq!(joint.parameters().joint_type, JointType::Revolute);
+    assert_eq!(joint.parameters().axis, Vector3x::new(0.0, 1.0, 0.0));
+
+    // Mutable access to limits, dynamics, and calibration
+    let joint_mut = assembly.find_joint_mut("joint1").unwrap();
+    joint_mut.limits_mut().lower = -1.5;
+    joint_mut.limits_mut().upper = 1.5;
+    joint_mut.dynamics_mut().friction = 0.1;
+    joint_mut.dynamics_mut().damping = 0.05;
+    joint_mut.calibration_mut().home = 0.5;
+
+    // Verify mutations took effect
+    let joint = assembly.find_joint("joint1").unwrap();
+    assert_eq!(joint.parameters().limits.lower, -1.5);
+    assert_eq!(joint.parameters().limits.upper, 1.5);
+    assert_eq!(joint.parameters().dynamics.friction, 0.1);
+    assert_eq!(joint.parameters().dynamics.damping, 0.05);
+    assert_eq!(joint.parameters().calibration.home, 0.5);
+
+    // Immutable fields remain unchanged
+    assert_eq!(joint.parameters().joint_type, JointType::Revolute);
+    assert_eq!(joint.parameters().axis, Vector3x::new(0.0, 1.0, 0.0));
+
+    // Note: There is no parameters_mut() method anymore, so it's impossible to
+    // accidentally mutate joint_type or axis after construction.
 }

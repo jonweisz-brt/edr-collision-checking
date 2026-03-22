@@ -8,7 +8,7 @@ use crate::distance_point_point::distance_squared as distance_squared_point_poin
 use crate::distance_point_segment::distance_squared as distance_squared_point_segment;
 use crate::distance_segment_box::distance_squared as distance_squared_segment_box;
 use crate::distance_segment_segment::distance_squared as distance_squared_segment_segment;
-use crate::eigenmath::{Matrix3x, Vector3x};
+use crate::eigenmath::{normalize_or_zero, Matrix3x, Vector3x};
 use crate::geometry::{
     grow_aligned_box_around_aligned_box, grow_aligned_box_around_box,
     grow_aligned_box_around_capsule, grow_aligned_box_around_sphere, set_empty_size, AlignedBox,
@@ -24,29 +24,6 @@ where
     Scalar: RealField + Float,
 {
     <Scalar as Float>::sqrt(value)
-}
-
-fn dummy_precision<Scalar>() -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    if Scalar::epsilon() > Scalar::from(1e-8).unwrap() {
-        Scalar::from(1e-5).unwrap()
-    } else {
-        Scalar::from(1e-12).unwrap()
-    }
-}
-
-fn normalize_or_zero<Scalar>(input: Vector3x<Scalar>) -> Vector3x<Scalar>
-where
-    Scalar: RealField + Float,
-{
-    let norm = input.norm();
-    if norm < dummy_precision::<Scalar>() {
-        Vector3x::zeros()
-    } else {
-        input / norm
-    }
 }
 
 fn box_local_to_world<Scalar>(
@@ -115,6 +92,7 @@ where
         self.boxes.resize(primitives.num_boxes);
     }
 
+    #[inline]
     pub fn assign_transformed_shape(
         &mut self,
         world_translation_object: Vector3x<Scalar>,
@@ -176,6 +154,7 @@ where
     }
 }
 
+#[inline]
 pub fn update_aligned_box<Scalar>(padding: Scalar, updated_object: &mut CompositeObject<Scalar>)
 where
     Scalar: RealField + Float,
@@ -194,6 +173,7 @@ where
     updated_object.aabb.high += Vector3x::repeat(padding);
 }
 
+#[inline]
 pub fn update_aligned_boxes<Scalar>(
     padding: Scalar,
     updated_moving_objects: &mut CollisionObjects<Scalar>,
@@ -237,6 +217,7 @@ enum ContactCase {
     BoxBox,
 }
 
+#[inline]
 pub fn composite_object_distance<Scalar>(
     object_a: &CompositeObject<Scalar>,
     object_b: &CompositeObject<Scalar>,

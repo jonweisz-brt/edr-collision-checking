@@ -136,3 +136,121 @@ where
         value
     }
 }
+
+/// Returns a threshold below which a floating-point norm is considered
+/// effectively zero.  Mirrors Eigen's `dummy_precision`: ~1e-5 for f32,
+/// ~1e-12 for f64.
+#[inline]
+pub(crate) fn dummy_precision<Scalar>() -> Scalar
+where
+    Scalar: nalgebra::RealField + Float,
+{
+    if Scalar::epsilon() > Scalar::from(1e-8).unwrap() {
+        Scalar::from(1e-5).unwrap()
+    } else {
+        Scalar::from(1e-12).unwrap()
+    }
+}
+
+#[inline]
+pub(crate) fn scalar_abs<Scalar>(value: Scalar) -> Scalar
+where
+    Scalar: nalgebra::RealField + Copy,
+{
+    value.abs()
+}
+
+#[inline]
+pub(crate) fn scalar_min<Scalar>(lhs: Scalar, rhs: Scalar) -> Scalar
+where
+    Scalar: nalgebra::RealField + Copy,
+{
+    lhs.min(rhs)
+}
+
+#[inline]
+pub(crate) fn scalar_max<Scalar>(lhs: Scalar, rhs: Scalar) -> Scalar
+where
+    Scalar: nalgebra::RealField + Copy,
+{
+    lhs.max(rhs)
+}
+
+#[inline]
+pub(crate) fn scalar_max_value<Scalar>() -> Scalar
+where
+    Scalar: nalgebra::RealField + Copy,
+{
+    Scalar::max_value().unwrap()
+}
+
+/// Normalizes `v` if its norm exceeds [`dummy_precision`]; otherwise returns
+/// the zero vector.  This avoids producing garbage unit vectors from
+/// near-degenerate inputs.
+#[inline]
+pub(crate) fn normalize_or_zero<Scalar>(v: Vector3x<Scalar>) -> Vector3x<Scalar>
+where
+    Scalar: nalgebra::RealField + Float,
+{
+    let norm = v.norm();
+    if norm < dummy_precision::<Scalar>() {
+        Vector3x::zeros()
+    } else {
+        v / norm
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Helper: run `normalize_or_zero` tests for a concrete scalar type.
+    fn test_normalize_or_zero_for_type<S: nalgebra::RealField + Float + std::fmt::Debug>() {
+        let eps = dummy_precision::<S>();
+
+        // 1. A vector well above dummy_precision normalises to unit length.
+        let v = Vector3x::new(S::from(3.0).unwrap(), S::from(4.0).unwrap(), S::zero());
+        let n = normalize_or_zero(v);
+        let expected = Vector3x::new(S::from(0.6).unwrap(), S::from(0.8).unwrap(), S::zero());
+        for i in 0..3 {
+            assert!(
+                Float::abs(n[i] - expected[i]) < S::from(1e-6).unwrap(),
+                "axis {i}: got {:?}, expected {:?}",
+                n[i],
+                expected[i]
+            );
+        }
+        // Verify unit length.
+        assert!(Float::abs(n.norm() - S::one()) < S::from(1e-6).unwrap());
+
+        // 2. A near-zero vector (norm below dummy_precision but not exactly zero)
+        //    must return the zero vector.
+        let tiny = eps * S::from(0.1).unwrap(); // well below threshold
+        let v_tiny = Vector3x::new(tiny, S::zero(), S::zero());
+        assert!(
+            v_tiny.norm() > S::zero(),
+            "sanity: vector is not exactly zero"
+        );
+        let n_tiny = normalize_or_zero(v_tiny);
+        assert_eq!(
+            n_tiny,
+            Vector3x::zeros(),
+            "near-zero vector should map to zero"
+        );
+
+        // 3. The exact zero vector must return zero.
+        let v_zero: Vector3x<S> = Vector3x::zeros();
+        let n_zero = normalize_or_zero(v_zero);
+        assert_eq!(n_zero, Vector3x::zeros(), "zero vector should map to zero");
+    }
+
+    #[test]
+    fn normalize_or_zero_f32() {
+        test_normalize_or_zero_for_type::<f32>();
+    }
+
+    #[test]
+    fn normalize_or_zero_f64() {
+        test_normalize_or_zero_for_type::<f64>();
+    }
+}

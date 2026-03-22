@@ -1,35 +1,7 @@
 use nalgebra::RealField;
 use num_traits::Float;
 
-use crate::eigenmath::{Matrix3x, Vector3x};
-
-fn scalar_max_value<Scalar>() -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::max_value()
-}
-
-fn scalar_abs<Scalar>(value: Scalar) -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::abs(value)
-}
-
-fn scalar_min<Scalar>(lhs: Scalar, rhs: Scalar) -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::min(lhs, rhs)
-}
-
-fn scalar_max<Scalar>(lhs: Scalar, rhs: Scalar) -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::max(lhs, rhs)
-}
+use crate::eigenmath::{scalar_abs, scalar_max, scalar_max_value, scalar_min, Matrix3x, Vector3x};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point<Scalar>

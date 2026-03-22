@@ -1,7 +1,4 @@
-use std::{
-    any::Any,
-    panic::{self, AssertUnwindSafe},
-};
+use std::panic::{self, AssertUnwindSafe};
 
 use collision_checking::{
     assembly_from_proto, assembly_make_shape_from_proto, assembly_shape_to_proto,
@@ -120,24 +117,6 @@ fn capsule_shape_info(length: f64, radius: f64, translation: [f64; 3]) -> ShapeI
 
 fn all_ones_inertia() -> collision_checking::proto::Matrix3dProto {
     matrix_proto([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
-}
-
-fn panic_message(payload: Box<dyn Any + Send>) -> String {
-    if let Some(message) = payload.downcast_ref::<String>() {
-        message.clone()
-    } else if let Some(message) = payload.downcast_ref::<&str>() {
-        (*message).to_owned()
-    } else {
-        String::new()
-    }
-}
-
-fn assert_panics_with(substring: &str, f: impl FnOnce()) {
-    let panic = panic::catch_unwind(AssertUnwindSafe(f)).expect_err("expected panic");
-    assert!(
-        panic_message(panic).contains(substring),
-        "panic message did not contain {substring:?}"
-    );
 }
 
 fn basic_joint_fixture_proto() -> AssemblyProto {
@@ -371,9 +350,9 @@ fn duplicate_link_names_panic_with_uniqueness_message() {
         ],
     };
 
-    assert_panics_with("is not unique", || {
-        let _ = assembly_from_proto(&assembly_proto);
-    });
+    let status =
+        assembly_from_proto(&assembly_proto).expect_err("duplicate link names should fail");
+    assert_eq!(status.code(), StatusCode::InvalidArgument);
 }
 
 #[test]
@@ -414,9 +393,9 @@ fn duplicate_joint_names_panic_with_uniqueness_message() {
         ],
     };
 
-    assert_panics_with("is not unique", || {
-        let _ = assembly_from_proto(&assembly_proto);
-    });
+    let status =
+        assembly_from_proto(&assembly_proto).expect_err("duplicate joint names should fail");
+    assert_eq!(status.code(), StatusCode::InvalidArgument);
 }
 
 #[test]
@@ -531,8 +510,12 @@ fn from_proto_fixed_joints_have_zero_params() {
 #[test]
 fn to_proto_fixed_joints_have_zero_params() {
     let mut assembly = Assembly::new("");
-    assembly.create_link("l0", LinkParameters::default());
-    assembly.create_link("l1", LinkParameters::default());
+    assembly
+        .create_link("l0", LinkParameters::default())
+        .unwrap();
+    assembly
+        .create_link("l1", LinkParameters::default())
+        .unwrap();
 
     let params = JointParameters {
         joint_type: JointType::Fixed,
@@ -555,7 +538,7 @@ fn to_proto_fixed_joints_have_zero_params() {
         },
         ..JointParameters::default()
     };
-    assembly.create_joint("q0", params, "l0", "l1");
+    assembly.create_joint("q0", params, "l0", "l1").unwrap();
 
     let assembly_proto = assembly_to_proto(&assembly).expect("proto conversion should succeed");
     assert_eq!(assembly_proto.joints.len(), 1);
@@ -695,33 +678,39 @@ fn assembly_round_trip_preserves_composite_collision_shape() {
 #[test]
 fn round_trip_preserves_programmatic_shape_pose_and_inertial_data() {
     let mut assembly = Assembly::new("fixture");
-    let link = assembly.create_link(
-        "l0",
-        LinkParameters {
-            link_pose_inertial: pose([0.1, 0.2, 0.3], [1.0, 0.0, 0.0, 0.0]),
-            mass: 4.5,
-            inertia: Matrix3x::new(1.0, 0.1, 0.2, 0.1, 2.0, 0.3, 0.2, 0.3, 3.0),
-        },
-    );
-    assembly.create_geometry(
-        "box",
-        GeometryType::Collision,
-        AssemblyShape::Box(AssemblyBoxShape {
-            size: Vector3x::new(1.0, 2.0, 3.0),
-            local_pose: pose([4.0, 5.0, 6.0], [1.0, 0.0, 0.0, 0.0]),
-        }),
-        link,
-    );
-    assembly.create_geometry(
-        "capsule",
-        GeometryType::Visual,
-        AssemblyShape::Capsule(AssemblyCapsuleShape {
-            length: 7.0,
-            radius: 8.0,
-            local_pose: pose([9.0, 10.0, 11.0], [1.0, 0.0, 0.0, 0.0]),
-        }),
-        link,
-    );
+    let link = assembly
+        .create_link(
+            "l0",
+            LinkParameters {
+                link_pose_inertial: pose([0.1, 0.2, 0.3], [1.0, 0.0, 0.0, 0.0]),
+                mass: 4.5,
+                inertia: Matrix3x::new(1.0, 0.1, 0.2, 0.1, 2.0, 0.3, 0.2, 0.3, 3.0),
+            },
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "box",
+            GeometryType::Collision,
+            AssemblyShape::Box(AssemblyBoxShape {
+                size: Vector3x::new(1.0, 2.0, 3.0),
+                local_pose: pose([4.0, 5.0, 6.0], [1.0, 0.0, 0.0, 0.0]),
+            }),
+            link,
+        )
+        .unwrap();
+    assembly
+        .create_geometry(
+            "capsule",
+            GeometryType::Visual,
+            AssemblyShape::Capsule(AssemblyCapsuleShape {
+                length: 7.0,
+                radius: 8.0,
+                local_pose: pose([9.0, 10.0, 11.0], [1.0, 0.0, 0.0, 0.0]),
+            }),
+            link,
+        )
+        .unwrap();
 
     let proto = assembly_to_proto(&assembly).expect("proto conversion should succeed");
     let reparsed = assembly_from_proto(&proto).expect("reparse should succeed");

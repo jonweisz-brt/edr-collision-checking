@@ -29,12 +29,6 @@ impl<T: Bounded> TypedIdInt<T> {
     }
 }
 
-impl<T> From<T> for TypedIdInt<T> {
-    fn from(value: T) -> Self {
-        Self::new(value)
-    }
-}
-
 impl<T: fmt::Display> fmt::Display for TypedIdInt<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)

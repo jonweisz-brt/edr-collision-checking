@@ -4,7 +4,7 @@ use num_traits::Float;
 use crate::cc_check_ge;
 use crate::cc_check_lt;
 use crate::debug_options::DebugOptions;
-use crate::eigenmath::{saturate, Vector3x};
+use crate::eigenmath::{saturate, scalar_abs, scalar_max, scalar_min, Vector3x};
 use crate::geometry::Segment;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,27 +15,6 @@ where
     pub distance_squared: Scalar,
     pub segment_a_parameter: Scalar,
     pub segment_b_parameter: Scalar,
-}
-
-fn scalar_abs<Scalar>(value: Scalar) -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::abs(value)
-}
-
-fn scalar_max<Scalar>(lhs: Scalar, rhs: Scalar) -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::max(lhs, rhs)
-}
-
-fn scalar_min<Scalar>(lhs: Scalar, rhs: Scalar) -> Scalar
-where
-    Scalar: RealField + Float,
-{
-    <Scalar as Float>::min(lhs, rhs)
 }
 
 fn make_result<Scalar>(
@@ -55,6 +34,7 @@ where
     }
 }
 
+#[inline]
 pub fn distance_squared<Scalar>(
     segment_a: &Segment<Scalar>,
     segment_b: &Segment<Scalar>,
@@ -65,6 +45,7 @@ where
     distance_squared_with_debug(segment_a, segment_b, DebugOptions::NONE)
 }
 
+#[inline]
 pub fn distance_squared_with_debug<Scalar>(
     segment_a: &Segment<Scalar>,
     segment_b: &Segment<Scalar>,

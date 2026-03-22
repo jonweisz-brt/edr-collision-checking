@@ -6,6 +6,7 @@ use crate::composite_object::{composite_object_distance, CollisionObjects};
 use crate::distance_point_box::distance_squared as distance_squared_point_box;
 use crate::distance_point_point::distance_squared as distance_squared_point_point;
 use crate::distance_point_segment::distance_squared as distance_squared_point_segment;
+use crate::eigenmath::normalize_or_zero;
 use crate::geometry::{do_overlap_aligned_box, do_overlap_aligned_box_sphere};
 use crate::normalize_and_maybe_log::normalize_and_maybe_log;
 use crate::object_id::{should_check_pair, ObjectIdSet, K_VOXEL_MAP_ID_SET};
@@ -21,18 +22,7 @@ where
     <Scalar as Float>::sqrt(value)
 }
 
-fn normalize_or_zero<Scalar>(input: crate::Vector3x<Scalar>) -> crate::Vector3x<Scalar>
-where
-    Scalar: RealField + Float,
-{
-    let norm = input.norm();
-    if norm <= Scalar::zero() {
-        crate::Vector3x::zeros()
-    } else {
-        input / norm
-    }
-}
-
+#[inline]
 pub fn compute_collisions<Scalar>(
     obstacles: &VoxelMapObject<Scalar>,
     moving: &CollisionObjects<Scalar>,

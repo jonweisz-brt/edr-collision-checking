@@ -84,7 +84,7 @@ impl IdAssignerTraits for ObjectIdAssignerTraits {
     type IdType = ObjectId;
 
     const INVALID_ID: Self::IdType = K_INVALID_OBJECT_ID;
-    const MIN_VALID_ID: Self::IdType = ObjectId::new(0);
+    const MIN_VALID_ID: Self::IdType = ObjectId::new_unchecked(0);
     const MAX_VALID_ID: Self::IdType = K_MAX_VALID_OBJECT_ID_FOR_ASSIGNMENT;
 
     fn step(id: Self::IdType) -> Self::IdType {
