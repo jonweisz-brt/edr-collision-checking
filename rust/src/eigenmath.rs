@@ -137,6 +137,53 @@ where
     }
 }
 
+pub(crate) fn golden_section_search_minimize<Functor, Scalar>(
+    mut left: Scalar,
+    mut right: Scalar,
+    mut f: Functor,
+    mut x_tolerance: Scalar,
+) -> (Scalar, Scalar)
+where
+    Functor: FnMut(Scalar) -> Scalar,
+    Scalar: nalgebra::RealField + Float,
+{
+    let golden_ratio = Scalar::from(1.618_033_988).unwrap();
+
+    if right < left {
+        let tmp = left;
+        left = right;
+        right = tmp;
+    }
+
+    let mut mid_left = (right + golden_ratio * left) / (Scalar::one() + golden_ratio);
+    let mut mid_right = (left + golden_ratio * right) / (Scalar::one() + golden_ratio);
+
+    let mut mid_left_f = f(mid_left);
+    let mut mid_right_f = f(mid_right);
+
+    x_tolerance = <Scalar as Float>::abs(x_tolerance);
+    while <Scalar as Float>::abs(right - left) >= x_tolerance {
+        if mid_right_f < mid_left_f {
+            left = mid_left;
+            mid_left = mid_right;
+            mid_left_f = mid_right_f;
+            mid_right = (left + golden_ratio * right) / (Scalar::one() + golden_ratio);
+            mid_right_f = f(mid_right);
+        } else {
+            right = mid_right;
+            mid_right = mid_left;
+            mid_right_f = mid_left_f;
+            mid_left = (right + golden_ratio * left) / (Scalar::one() + golden_ratio);
+            mid_left_f = f(mid_left);
+        }
+    }
+
+    (
+        (mid_right + mid_left) * Scalar::from(0.5).unwrap(),
+        (mid_left_f + mid_right_f) * Scalar::from(0.5).unwrap(),
+    )
+}
+
 /// Returns a threshold below which a floating-point norm is considered
 /// effectively zero.  Mirrors Eigen's `dummy_precision`: ~1e-5 for f32,
 /// ~1e-12 for f64.
@@ -252,5 +299,13 @@ mod tests {
     #[test]
     fn normalize_or_zero_f64() {
         test_normalize_or_zero_for_type::<f64>();
+    }
+
+    #[test]
+    fn golden_section_search_minimize_finds_quadratic_minimum_and_swaps_bounds() {
+        let (best_x, best_f) =
+            golden_section_search_minimize(5.0_f64, -1.0_f64, |x| (x - 2.0).powi(2) + 1.0, 1e-9);
+        assert!((best_x - 2.0).abs() < 1e-6, "best_x={best_x}");
+        assert!((best_f - 1.0).abs() < 1e-6, "best_f={best_f}");
     }
 }

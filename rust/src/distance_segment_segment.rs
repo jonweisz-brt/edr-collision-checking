@@ -101,8 +101,8 @@ where
             let u = saturate(w + v_seed, segment_a.half_length);
             (u, u - w)
         } else {
-            let u = saturate(w - v_seed, segment_a.half_length);
-            (u, w - u)
+            let u = saturate(w + v_seed, segment_a.half_length);
+            (u, u - w)
         };
         return SegmentSegmentResult {
             distance_squared,

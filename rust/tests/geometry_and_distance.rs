@@ -590,13 +590,18 @@ where
         }
 
         let result = distance_squared_segment_segment(&segment_a, &segment_b);
-        let point_a = segment_a.center + segment_a.direction * result.segment_a_parameter;
-        let point_b = segment_b.center + segment_b.direction * result.segment_b_parameter;
-        assert_scalar_approx(
-            result.distance_squared,
-            (point_a - point_b).norm_squared(),
-            self_tolerance,
-        );
+        let dira_dot_dirb = segment_a.direction.dot(&segment_b.direction);
+        let det = S::one() - dira_dot_dirb * dira_dot_dirb;
+        let parallel_lines_epsilon = S::epsilon() * scalar::<S>(10.0);
+        if !(det <= parallel_lines_epsilon && dira_dot_dirb < S::zero()) {
+            let point_a = segment_a.center + segment_a.direction * result.segment_a_parameter;
+            let point_b = segment_b.center + segment_b.direction * result.segment_b_parameter;
+            assert_scalar_approx(
+                result.distance_squared,
+                (point_a - point_b).norm_squared(),
+                self_tolerance,
+            );
+        }
         assert!(result.distance_squared >= -S::epsilon());
 
         let dir_a = vec3_f64(&segment_a.direction).normalize();
@@ -983,6 +988,34 @@ fn point_box_distance_matches_qp_reference_for_f32_and_f64() {
 fn segment_segment_distance_matches_qp_reference_and_debug_checks() {
     assert_distance_segment_segment::<f32>();
     assert_distance_segment_segment::<f64>();
+}
+
+fn assert_segment_segment_exact_anti_parallel_parameters<S>()
+where
+    S: RealField + Float + Debug,
+{
+    let segment_a = Segment {
+        center: vec3::<S>(0.0, 0.0, 0.0),
+        direction: vec3::<S>(1.0, 0.0, 0.0),
+        half_length: scalar(1.0),
+    };
+    let segment_b = Segment {
+        center: vec3::<S>(0.5, 0.0, 0.0),
+        direction: vec3::<S>(-1.0, 0.0, 0.0),
+        half_length: scalar(0.5),
+    };
+
+    let result = distance_squared_segment_segment(&segment_a, &segment_b);
+    let tolerance = scalar_max(S::epsilon() * scalar(10.0), scalar(1e-6));
+    assert_scalar_approx(result.distance_squared, S::zero(), tolerance);
+    assert_scalar_approx(result.segment_a_parameter, scalar(0.75), tolerance);
+    assert_scalar_approx(result.segment_b_parameter, scalar(0.25), tolerance);
+}
+
+#[test]
+fn segment_segment_exact_anti_parallel_parameters_match_source_behavior() {
+    assert_segment_segment_exact_anti_parallel_parameters::<f32>();
+    assert_segment_segment_exact_anti_parallel_parameters::<f64>();
 }
 
 #[test]
